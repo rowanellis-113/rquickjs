@@ -525,7 +525,7 @@ impl<'js, C: JsClass<'js>> Class<'js, C> {
     pub(crate) fn get_class_ptr(&self) -> NonNull<ClassCell<JsCell<'js, C>>> {
         let id = unsafe { class_id::<C>(&self.ctx).expect("invalid class") };
 
-        let ptr = unsafe { qjs::JS_GetOpaque2(self.0.ctx.as_ptr(), self.0 .0.as_js_value(), id) };
+        let ptr = unsafe { qjs::JS_GetOpaque(self.0 .0.as_js_value(), id) };
 
         NonNull::new(ptr.cast()).expect("invalid class object, object didn't have opaque value")
     }
@@ -576,16 +576,7 @@ impl<'js> Object<'js> {
         };
 
         // This checks if the class is of the right class id.
-        let Some(x) = NonNull::new(unsafe {
-            qjs::JS_GetOpaque2(self.0.ctx.as_ptr(), self.0.as_js_value(), id)
-        }) else {
-            // `JS_GetOpaque2` throws a `TypeError` internally whenever the class id
-            // doesn't match, leaving it pending on the runtime even though a
-            // negative result here is an ordinary, expected outcome. Clear it so a
-            // failed `instance_of` can't be mistaken for a real exception by code
-            // that later checks `Ctx::has_exception`/`Ctx::catch` for something
-            // unrelated (e.g. a pending `Promise`).
-            self.ctx.catch();
+        let Some(x) = NonNull::new(unsafe { qjs::JS_GetOpaque(self.0.as_js_value(), id) }) else {
             return false;
         };
 
