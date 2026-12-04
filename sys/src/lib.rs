@@ -21,6 +21,16 @@ include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 #[cfg(not(feature = "bindgen"))]
 include!(concat!("bindings/", bindings_env!("TARGET"), ".rs"));
 
+// https://tc39.es/ecma262/#sec-local-time-zone-adjustment
+#[cfg(not(feature = "bindgen"))]
+extern "C" {
+    pub fn JS_SetTimeZoneOffsetHandler(
+        rt: *mut JSRuntime,
+        cb: Option<unsafe extern "C" fn(*mut ::core::ffi::c_void, i64) -> ::core::ffi::c_int>,
+        opaque: *mut ::core::ffi::c_void,
+    );
+}
+
 #[cfg(target_pointer_width = "64")]
 include!("inlines/ptr_64.rs");
 

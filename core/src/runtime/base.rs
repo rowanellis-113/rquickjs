@@ -2,8 +2,7 @@
 
 use super::{
     opaque::RuntimeOpaque, raw::RawRuntime, CanCompileStrings, InterruptHandler, MemoryUsage,
-    PromiseHook,
-    RejectionTracker,
+    PromiseHook, RejectionTracker, TimeZoneOffsetHandler,
 };
 use crate::allocator::Allocator;
 #[cfg(feature = "loader")]
@@ -153,6 +152,17 @@ impl Runtime {
     pub fn set_interrupt_handler(&self, handler: Option<InterruptHandler>) {
         unsafe {
             self.inner.lock().set_interrupt_handler(handler);
+        }
+    }
+
+    /// Set a closure returning the local time zone offset, in seconds east of
+    /// UTC, at a Unix timestamp in milliseconds. A missing closure keeps the
+    /// operating system's local time zone.
+    /// <https://tc39.es/ecma262/#sec-local-time-zone-adjustment>
+    #[inline]
+    pub fn set_time_zone_offset_handler(&self, handler: Option<TimeZoneOffsetHandler>) {
+        unsafe {
+            self.inner.lock().set_time_zone_offset_handler(handler);
         }
     }
 

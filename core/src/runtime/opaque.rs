@@ -8,7 +8,7 @@ use super::{
     exotic::ExoticMethodsHolder,
     userdata::{UserDataGuard, UserDataMap},
     CanCompileStrings, InterruptHandler, PromiseHook, PromiseHookType, RejectionTracker,
-    UserDataError,
+    TimeZoneOffsetHandler, UserDataError,
 };
 use alloc::boxed::Box;
 use core::{
@@ -40,6 +40,9 @@ pub(crate) struct RuntimeOpaque<'js> {
 
     /// The user provided interrupt handler, if any.
     interrupt_handler: UnsafeCell<Option<InterruptHandler>>,
+
+    /// The user provided local time zone offset handler, if any.
+    time_zone_offset_handler: UnsafeCell<Option<TimeZoneOffsetHandler>>,
 
     /// The user provided string compilation handler, if any.
     can_compile_strings: UnsafeCell<Option<CanCompileStrings>>,
@@ -73,6 +76,8 @@ impl<'js> RuntimeOpaque<'js> {
             rejection_tracker: UnsafeCell::new(None),
 
             interrupt_handler: UnsafeCell::new(None),
+
+            time_zone_offset_handler: UnsafeCell::new(None),
 
             can_compile_strings: UnsafeCell::new(None),
 
@@ -223,6 +228,21 @@ impl<'js> RuntimeOpaque<'js> {
         unsafe { (*self.interrupt_handler.get()).as_mut().unwrap()() }
     }
 
+    pub fn set_time_zone_offset_handler(&self, handler: Option<TimeZoneOffsetHandler>) {
+        unsafe { (*self.time_zone_offset_handler.get()) = handler }
+    }
+
+    pub fn run_time_zone_offset_handler(&self, time_ms: i64) -> i32 {
+        // SAFETY: the FFI trampoline installs this handler only together with a
+        // non-null opaque pointer, and QuickJS calls it only while the handler is
+        // present.
+        unsafe {
+            (*self.time_zone_offset_handler.get())
+                .as_ref()
+                .map_or(0, |handler| handler(time_ms))
+        }
+    }
+
     pub fn set_can_compile_strings(&self, handler: Option<CanCompileStrings>) {
         unsafe { (*self.can_compile_strings.get()) = handler }
     }
@@ -293,6 +313,7 @@ impl<'js> RuntimeOpaque<'js> {
     pub fn clear(&mut self) {
         self.rejection_tracker.get_mut().take();
         self.interrupt_handler.get_mut().take();
+        self.time_zone_offset_handler.get_mut().take();
         self.can_compile_strings.get_mut().take();
         self.panic.take();
         #[cfg(feature = "futures")]

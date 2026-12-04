@@ -52,6 +52,19 @@ pub type InterruptHandler = Box<dyn FnMut() -> bool + 'static>;
 #[cfg(feature = "parallel")]
 pub type InterruptHandler = Box<dyn FnMut() -> bool + Send + 'static>;
 
+/// The type of the local time zone offset handler. The argument is a Unix
+/// timestamp in milliseconds; the return value is the offset in seconds east of
+/// UTC.
+/// <https://tc39.es/ecma262/#sec-local-time-zone-adjustment>
+#[cfg(not(feature = "parallel"))]
+pub type TimeZoneOffsetHandler = Box<dyn Fn(i64) -> i32 + 'static>;
+/// The type of the local time zone offset handler. The argument is a Unix
+/// timestamp in milliseconds; the return value is the offset in seconds east of
+/// UTC.
+/// <https://tc39.es/ecma262/#sec-local-time-zone-adjustment>
+#[cfg(feature = "parallel")]
+pub type TimeZoneOffsetHandler = Box<dyn Fn(i64) -> i32 + Send + 'static>;
+
 /// The type of the string compilation handler.
 #[cfg(not(feature = "parallel"))]
 pub type CanCompileStrings = Box<dyn for<'a> Fn(Ctx<'a>, &str) -> bool + 'static>;

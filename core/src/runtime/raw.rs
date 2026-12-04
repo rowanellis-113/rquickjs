@@ -16,7 +16,7 @@ use crate::{
 
 use super::{
     opaque::RuntimeOpaque, CanCompileStrings, InterruptHandler, PromiseHook, PromiseHookType,
-    RejectionTracker,
+    RejectionTracker, TimeZoneOffsetHandler,
 };
 
 const DUMP_BYTECODE_FINAL: u64 = 0x01;
@@ -466,6 +466,41 @@ impl RawRuntime {
             qjs::JS_GetRuntimeOpaque(self.rt.as_ptr()),
         );
         self.get_opaque().set_interrupt_handler(handler);
+    }
+
+    /// Set a closure returning the local time zone offset, in seconds east of
+    /// UTC, at a Unix timestamp in milliseconds. A missing closure keeps the
+    /// operating system's local time zone.
+    /// <https://tc39.es/ecma262/#sec-local-time-zone-adjustment>
+    pub unsafe fn set_time_zone_offset_handler(&mut self, handler: Option<TimeZoneOffsetHandler>) {
+        unsafe extern "C" fn time_zone_offset_handler_trampoline(
+            opaque: *mut ::core::ffi::c_void,
+            time_ms: i64,
+        ) -> ::core::ffi::c_int {
+            // SAFETY: the runtime opaque outlives every call into QuickJS, and
+            // the handler is only installed with this non-null pointer.
+            let opaque = NonNull::new_unchecked(opaque).cast::<RuntimeOpaque>();
+
+            let catch_unwind = crate::util::catch_unwind(AssertUnwindSafe(move || {
+                opaque.as_ref().run_time_zone_offset_handler(time_ms)
+            }));
+            match catch_unwind {
+                Ok(offset) => offset,
+                Err(panic) => {
+                    opaque.as_ref().set_panic(panic);
+                    0
+                }
+            }
+        }
+
+        qjs::JS_SetTimeZoneOffsetHandler(
+            self.rt.as_ptr(),
+            handler
+                .as_ref()
+                .map(|_| time_zone_offset_handler_trampoline as _),
+            qjs::JS_GetRuntimeOpaque(self.rt.as_ptr()),
+        );
+        self.get_opaque().set_time_zone_offset_handler(handler);
     }
 
     /// Set a closure which is called before the engine compiles a string from
