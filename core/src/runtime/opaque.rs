@@ -234,10 +234,13 @@ impl<'js> RuntimeOpaque<'js> {
         ctx: Ctx<'a>,
         basename: &str,
         specifier: &str,
+        attributes: Option<Value<'a>>,
         token: Value<'a>,
     ) {
         unsafe {
-            (*self.dynamic_import.get()).as_mut().unwrap()(ctx, basename, specifier, token)
+            (*self.dynamic_import.get()).as_mut().unwrap()(
+                ctx, basename, specifier, attributes, token,
+            )
         }
     }
 

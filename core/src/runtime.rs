@@ -52,11 +52,11 @@ pub type RejectionTracker =
 /// [`Runtime::finish_dynamic_import`].
 #[cfg(not(feature = "parallel"))]
 pub type DynamicImportHandler =
-    Box<dyn for<'a> Fn(Ctx<'a>, &str, &str, Value<'a>) + 'static>;
+    Box<dyn for<'a> Fn(Ctx<'a>, &str, &str, Option<Value<'a>>, Value<'a>) + 'static>;
 /// The handler called when JavaScript evaluates a dynamic `import()`.
 #[cfg(feature = "parallel")]
 pub type DynamicImportHandler =
-    Box<dyn for<'a> Fn(Ctx<'a>, &str, &str, Value<'a>) + Send + 'static>;
+    Box<dyn for<'a> Fn(Ctx<'a>, &str, &str, Option<Value<'a>>, Value<'a>) + Send + 'static>;
 
 /// The type of the interrupt handler.
 #[cfg(not(feature = "parallel"))]

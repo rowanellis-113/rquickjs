@@ -436,7 +436,7 @@ impl RawRuntime {
             basename: *const core::ffi::c_char,
             specifier: *const core::ffi::c_char,
             token: qjs::JSValue,
-            _attributes: qjs::JSValue,
+            attributes: qjs::JSValueConst,
             opaque: *mut ::core::ffi::c_void,
         ) {
             let opaque = NonNull::new_unchecked(opaque).cast::<RuntimeOpaque>();
@@ -445,10 +445,16 @@ impl RawRuntime {
                 let ctx = Ctx::from_ptr(ctx);
                 let basename = core::ffi::CStr::from_ptr(basename).to_string_lossy();
                 let specifier = core::ffi::CStr::from_ptr(specifier).to_string_lossy();
+                let attributes = if unsafe { qjs::JS_IsUndefined(attributes) } {
+                    None
+                } else {
+                    Some(Value::from_js_value_const(ctx.clone(), attributes))
+                };
                 opaque.as_ref().run_dynamic_import_handler(
                     ctx.clone(),
                     &basename,
                     &specifier,
+                    attributes,
                     Value::from_js_value(ctx, token),
                 );
             }));

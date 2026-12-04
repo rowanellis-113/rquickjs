@@ -517,15 +517,19 @@ impl<'js> Module<'js, Declared> {
         ctx: &Ctx<'js>,
         basename: &str,
         specifier: &str,
+        attributes: Option<Value<'js>>,
     ) -> Result<Promise<'js>> {
         let basename = CString::new(basename)?;
         let specifier = CString::new(specifier)?;
+        let attribute_value = attributes
+            .as_ref()
+            .map_or(qjs::JS_UNDEFINED, Value::as_js_value);
         let res = unsafe {
             qjs::JS_LoadModule(
                 ctx.as_ptr(),
                 basename.as_ptr(),
                 specifier.as_ptr(),
-                qjs::JS_UNDEFINED,
+                attribute_value,
             )
         };
         let res = unsafe { ctx.handle_exception(res)? };
