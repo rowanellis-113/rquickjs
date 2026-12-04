@@ -1,13 +1,13 @@
 //! QuickJS runtime related types.
 
 use super::{
-    opaque::RuntimeOpaque, raw::RawRuntime, CanCompileStrings, InterruptHandler, MemoryUsage,
-    PromiseHook, RejectionTracker, TimeZoneOffsetHandler,
+    opaque::RuntimeOpaque, raw::RawRuntime, CanCompileStrings, DynamicImportHandler,
+    InterruptHandler, MemoryUsage, PromiseHook, RejectionTracker, TimeZoneOffsetHandler,
 };
 use crate::allocator::Allocator;
 #[cfg(feature = "loader")]
 use crate::loader::{Loader, Resolver};
-use crate::{qjs, result::JobException, Context, Mut, Ref, Result, Weak};
+use crate::{qjs, result::JobException, Context, Ctx, Mut, Promise, Ref, Result, Value, Weak};
 use alloc::{ffi::CString, vec::Vec};
 use core::{ptr::NonNull, result::Result as StdResult};
 #[cfg(feature = "parallel")]
@@ -143,6 +143,29 @@ impl Runtime {
                 .lock()
                 .set_host_promise_rejection_tracker(tracker);
         }
+    }
+
+    /// Set a closure called when JavaScript evaluates a dynamic `import()`.
+    ///
+    /// The closure owns the import token and must eventually pass it to
+    /// [`Runtime::finish_dynamic_import`].
+    #[inline]
+    pub fn set_dynamic_import_handler(&self, handler: Option<DynamicImportHandler>) {
+        unsafe {
+            self.inner.lock().set_dynamic_import_handler(handler);
+        }
+    }
+
+    /// Finish a dynamic import started by the dynamic import handler.
+    ///
+    /// Takes ownership of the token and of the module promise or exception.
+    pub fn finish_dynamic_import<'js>(
+        &self,
+        ctx: &Ctx<'js>,
+        token: Value<'js>,
+        module: StdResult<Promise<'js>, Value<'js>>,
+    ) -> Result<()> {
+        crate::module::finish_dynamic_import(ctx, token, module)
     }
 
     /// Set a closure which is regularly called by the engine when it is executing code.

@@ -45,6 +45,19 @@ pub type RejectionTracker = Box<dyn for<'a> Fn(Ctx<'a>, Value<'a>, Value<'a>, bo
 pub type RejectionTracker =
     Box<dyn for<'a> Fn(Ctx<'a>, Value<'a>, Value<'a>, bool) + Send + 'static>;
 
+/// The handler called when JavaScript evaluates a dynamic `import()`.
+///
+/// It receives the importing module's base name, the specifier as written, and
+/// a token which must eventually be passed to
+/// [`Runtime::finish_dynamic_import`].
+#[cfg(not(feature = "parallel"))]
+pub type DynamicImportHandler =
+    Box<dyn for<'a> Fn(Ctx<'a>, &str, &str, Value<'a>) + 'static>;
+/// The handler called when JavaScript evaluates a dynamic `import()`.
+#[cfg(feature = "parallel")]
+pub type DynamicImportHandler =
+    Box<dyn for<'a> Fn(Ctx<'a>, &str, &str, Value<'a>) + Send + 'static>;
+
 /// The type of the interrupt handler.
 #[cfg(not(feature = "parallel"))]
 pub type InterruptHandler = Box<dyn FnMut() -> bool + 'static>;

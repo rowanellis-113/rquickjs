@@ -7,8 +7,8 @@ use hashbrown::HashMap;
 use super::{
     exotic::ExoticMethodsHolder,
     userdata::{UserDataGuard, UserDataMap},
-    CanCompileStrings, InterruptHandler, PromiseHook, PromiseHookType, RejectionTracker,
-    TimeZoneOffsetHandler, UserDataError,
+    CanCompileStrings, DynamicImportHandler, InterruptHandler, PromiseHook, PromiseHookType,
+    RejectionTracker, TimeZoneOffsetHandler, UserDataError,
 };
 use alloc::boxed::Box;
 use core::{
@@ -47,6 +47,9 @@ pub(crate) struct RuntimeOpaque<'js> {
     /// The user provided string compilation handler, if any.
     can_compile_strings: UnsafeCell<Option<CanCompileStrings>>,
 
+    /// The user provided dynamic import handler, if any.
+    dynamic_import: UnsafeCell<Option<DynamicImportHandler>>,
+
     /// The class id for rust classes.
     class_id: qjs::JSClassID,
     /// The class id for rust classes which can be called.
@@ -80,6 +83,8 @@ impl<'js> RuntimeOpaque<'js> {
             time_zone_offset_handler: UnsafeCell::new(None),
 
             can_compile_strings: UnsafeCell::new(None),
+
+            dynamic_import: UnsafeCell::new(None),
 
             class_id: qjs::JS_INVALID_CLASS_ID,
             callable_class_id: qjs::JS_INVALID_CLASS_ID,
@@ -217,6 +222,22 @@ impl<'js> RuntimeOpaque<'js> {
     ) {
         unsafe {
             (*self.rejection_tracker.get()).as_mut().unwrap()(ctx, promise, reason, is_handled)
+        }
+    }
+
+    pub fn set_dynamic_import_handler(&self, handler: Option<DynamicImportHandler>) {
+        unsafe { (*self.dynamic_import.get()) = handler }
+    }
+
+    pub fn run_dynamic_import_handler<'a>(
+        &self,
+        ctx: Ctx<'a>,
+        basename: &str,
+        specifier: &str,
+        token: Value<'a>,
+    ) {
+        unsafe {
+            (*self.dynamic_import.get()).as_mut().unwrap()(ctx, basename, specifier, token)
         }
     }
 

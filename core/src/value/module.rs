@@ -10,9 +10,16 @@ use core::{
 };
 
 use crate::{
-    atom::PredefinedAtom, qjs, Atom, Ctx, Error, FromAtom, FromJs, IntoAtom, IntoJs, Object,
-    Promise, Result, Value,
+    atom::PredefinedAtom, qjs, Array, Atom, Ctx, Error, FromAtom, FromJs, IntoAtom, IntoJs,
+    Object, Promise, Result, Value,
 };
+
+unsafe extern "C" {
+    fn JS_GetModuleRequests(ctx: *mut qjs::JSContext, m: *mut qjs::JSModuleDef) -> qjs::JSValue;
+    fn JS_FindLoadedModule(ctx: *mut qjs::JSContext, name: *const qjs::c_char) -> *mut qjs::JSModuleDef;
+}
+
+const JS_EVAL_FLAG_UNRESOLVED_MODULE: u32 = 1 << 8;
 
 #[derive(Default)]
 pub enum WriteOptionsEndianness {
@@ -206,6 +213,20 @@ impl<'js, T> Module<'js, T> {
         self.ptr.as_ptr()
     }
 
+    /// Returns the module requests this module was compiled with, in source order.
+    ///
+    /// These are the specifiers of its static `import` and `export ... from`
+    /// declarations exactly as written, before resolution.
+    pub fn requests(&self) -> Result<Vec<alloc::string::String>> {
+        let arr = unsafe { JS_GetModuleRequests(self.ctx.as_ptr(), self.as_ptr()) };
+        let arr: Array = unsafe { Value::from_js_value(self.ctx.clone(), arr) }.get()?;
+        let mut requests = Vec::with_capacity(arr.len());
+        for request in arr.iter::<alloc::string::String>() {
+            requests.push(request?);
+        }
+        Ok(requests)
+    }
+
     pub(crate) unsafe fn from_ptr(ctx: Ctx<'js>, ptr: NonNull<qjs::JSModuleDef>) -> Module<'js, T> {
         Module {
             ptr,
@@ -255,7 +276,50 @@ impl<'js, T> Module<'js, T> {
     }
 }
 
+// https://html.spec.whatwg.org/multipage/webappapis.html#hostloadimportedmodule
+pub fn finish_dynamic_import<'js>(
+    ctx: &Ctx<'js>,
+    token: Value<'js>,
+    module: core::result::Result<Promise<'js>, Value<'js>>,
+) -> Result<()> {
+    fn into_raw(value: Value<'_>) -> qjs::JSValue {
+        value.into_js_value()
+    }
+    let token = into_raw(token);
+    let (promise, exception) = match module {
+        Ok(promise) => (promise.into_value().into_js_value(), qjs::JS_UNDEFINED),
+        Err(exception) => (qjs::JS_EXCEPTION, into_raw(exception)),
+    };
+    // QuickJS takes ownership of the token, promise, and exception.
+    let ret = unsafe { qjs::JS_FinishDynamicImport(ctx.as_ptr(), token, promise, exception) };
+    if ret < 0 {
+        Err(Error::Unknown)
+    } else {
+        Ok(())
+    }
+}
+
 impl<'js> Module<'js, Declared> {
+    /// Return a module already compiled in this context under `name`.
+    ///
+    /// The module stays owned by the context.
+    pub fn get_loaded<N>(ctx: &Ctx<'js>, name: N) -> Result<Option<Module<'js, Declared>>>
+    where
+        N: Into<Vec<u8>>,
+    {
+        let name = CString::new(name)?;
+        let ptr = unsafe { JS_FindLoadedModule(ctx.as_ptr(), name.as_ptr()) };
+        let Some(ptr) = NonNull::new(ptr) else {
+            return if ctx.has_exception() {
+                let _ = ctx.catch();
+                Err(Error::Exception)
+            } else {
+                Ok(None)
+            };
+        };
+        Ok(Some(unsafe { Module::from_ptr(ctx.clone(), ptr) }))
+    }
+
     /// Declare a module but don't evaluate it.
     pub fn declare<N, S>(ctx: Ctx<'js>, name: N, source: S) -> Result<Module<'js, Declared>>
     where
@@ -263,8 +327,10 @@ impl<'js> Module<'js, Declared> {
         S: Into<Vec<u8>>,
     {
         let name = CString::new(name)?;
-        let flag =
-            qjs::JS_EVAL_TYPE_MODULE | qjs::JS_EVAL_FLAG_STRICT | qjs::JS_EVAL_FLAG_COMPILE_ONLY;
+        let flag = qjs::JS_EVAL_TYPE_MODULE
+            | qjs::JS_EVAL_FLAG_STRICT
+            | qjs::JS_EVAL_FLAG_COMPILE_ONLY
+            | JS_EVAL_FLAG_UNRESOLVED_MODULE;
 
         let module_val = unsafe { ctx.eval_raw(source, name.as_c_str(), flag as i32)? };
         let module_val = unsafe { ctx.handle_exception(module_val)? };
@@ -396,6 +462,15 @@ impl<'js> Module<'js, Declared> {
             // JS_EvalFunction `free's` the module so we should dup first
             let v = qjs::JS_MKPTR(qjs::JS_TAG_MODULE, self.ptr.as_ptr().cast());
             qjs::JS_DupValue(self.ctx.as_ptr(), v);
+            // Module declaration is compile-only and leaves dependencies
+            // unresolved, so resolve them here where the loader runs.
+            if qjs::JS_ResolveModule(self.ctx.as_ptr(), v) < 0 {
+                qjs::JS_FreeValue(self.ctx.as_ptr(), v);
+                if let Err(error) = self.ctx.handle_exception(qjs::JS_EXCEPTION) {
+                    return Err(error);
+                }
+                return Err(Error::Exception);
+            }
             qjs::JS_EvalFunction(self.ctx.as_ptr(), v)
         };
         let ret = unsafe { self.ctx.handle_exception(ret)? };
@@ -431,6 +506,30 @@ impl<'js> Module<'js, Declared> {
                 ptr::null_mut()
             }
         }
+    }
+
+    /// Load a module for a pending dynamic import.
+    ///
+    /// The loader runs synchronously and must not perform I/O. Pass the result
+    /// to [`Runtime::finish_dynamic_import`] with the token from the dynamic
+    /// import handler.
+    pub fn load_dynamic(
+        ctx: &Ctx<'js>,
+        basename: &str,
+        specifier: &str,
+    ) -> Result<Promise<'js>> {
+        let basename = CString::new(basename)?;
+        let specifier = CString::new(specifier)?;
+        let res = unsafe {
+            qjs::JS_LoadModule(
+                ctx.as_ptr(),
+                basename.as_ptr(),
+                specifier.as_ptr(),
+                qjs::JS_UNDEFINED,
+            )
+        };
+        let res = unsafe { ctx.handle_exception(res)? };
+        Ok(unsafe { Promise::from_js_value(ctx.clone(), res) })
     }
 
     /// Import and evaluate a module

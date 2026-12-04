@@ -15,8 +15,8 @@ use crate::{
 };
 
 use super::{
-    opaque::RuntimeOpaque, CanCompileStrings, InterruptHandler, PromiseHook, PromiseHookType,
-    RejectionTracker, TimeZoneOffsetHandler,
+    opaque::RuntimeOpaque, CanCompileStrings, DynamicImportHandler, InterruptHandler, PromiseHook,
+    PromiseHookType, RejectionTracker, TimeZoneOffsetHandler,
 };
 
 const DUMP_BYTECODE_FINAL: u64 = 0x01;
@@ -428,6 +428,43 @@ impl RawRuntime {
             qjs::JS_GetRuntimeOpaque(self.rt.as_ptr()),
         );
         self.get_opaque().set_rejection_tracker(tracker);
+    }
+
+    pub unsafe fn set_dynamic_import_handler(&mut self, handler: Option<DynamicImportHandler>) {
+        unsafe extern "C" fn dynamic_import_wrapper(
+            ctx: *mut qjs::JSContext,
+            basename: *const core::ffi::c_char,
+            specifier: *const core::ffi::c_char,
+            token: qjs::JSValue,
+            _attributes: qjs::JSValue,
+            opaque: *mut ::core::ffi::c_void,
+        ) {
+            let opaque = NonNull::new_unchecked(opaque).cast::<RuntimeOpaque>();
+
+            let catch_unwind = crate::util::catch_unwind(AssertUnwindSafe(move || {
+                let ctx = Ctx::from_ptr(ctx);
+                let basename = core::ffi::CStr::from_ptr(basename).to_string_lossy();
+                let specifier = core::ffi::CStr::from_ptr(specifier).to_string_lossy();
+                opaque.as_ref().run_dynamic_import_handler(
+                    ctx.clone(),
+                    &basename,
+                    &specifier,
+                    Value::from_js_value(ctx, token),
+                );
+            }));
+            match catch_unwind {
+                Ok(_) => {}
+                Err(panic) => {
+                    opaque.as_ref().set_panic(panic);
+                }
+            }
+        }
+        qjs::JS_SetDynamicImportFunc(
+            self.rt.as_ptr(),
+            handler.as_ref().map(|_| dynamic_import_wrapper as _),
+            qjs::JS_GetRuntimeOpaque(self.rt.as_ptr()),
+        );
+        self.get_opaque().set_dynamic_import_handler(handler);
     }
 
     /// Set a closure which is regularly called by the engine when it is executing code.
