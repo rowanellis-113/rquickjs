@@ -1,11 +1,12 @@
 use crate::{
     class::{self, ffi::VTable, JsClass},
-    qjs, Ctx, Error, JsLifetime, Value,
+    qjs, Ctx, Error, JsLifetime, Persistent, Value,
 };
 use hashbrown::HashMap;
 
 use super::{
     exotic::ExoticMethodsHolder,
+    job_error::{Entry as JobErrorEntry, JobError, JobErrors},
     userdata::{UserDataGuard, UserDataMap},
     CanCompileStrings, DynamicImportHandler, InterruptHandler, PromiseHook, PromiseHookType,
     RejectionTracker, TimeZoneOffsetHandler, UserDataError,
@@ -58,6 +59,10 @@ pub(crate) struct RuntimeOpaque<'js> {
 
     userdata: UserDataMap,
 
+    /// Failed-job exceptions, kept in a bounded FIFO until evicted or teardown.
+    /// Every access is under the runtime lock.
+    job_errors: UnsafeCell<JobErrors>,
+
     #[cfg(feature = "futures")]
     spawner: Option<UnsafeCell<Spawner>>,
 
@@ -91,6 +96,8 @@ impl<'js> RuntimeOpaque<'js> {
             exotic_classes: RefCell::new(HashMap::new()),
 
             userdata: UserDataMap::default(),
+
+            job_errors: UnsafeCell::new(JobErrors::default()),
 
             _marker: PhantomData,
 
@@ -284,6 +291,38 @@ impl<'js> RuntimeOpaque<'js> {
         self.panic.take()
     }
 
+    /// Record a failed job's exception, evicting the oldest if the FIFO is full.
+    ///
+    /// # Safety
+    /// The caller must hold the runtime lock; the queue holds live JS values.
+    pub(crate) unsafe fn capture_job_error<'a>(
+        &self,
+        id: u64,
+        ctx: &Ctx<'a>,
+        value: Value<'a>,
+    ) -> JobError {
+        let entry = JobErrorEntry {
+            id,
+            value: Persistent::save(ctx, value),
+        };
+        let evicted = (*self.job_errors.get()).push(entry);
+        // Drop after the borrow ends: a finalizer may re-enter `Opaque`.
+        drop(evicted);
+        JobError { id }
+    }
+
+    /// Clone a retained exception out of the runtime.
+    ///
+    /// # Safety
+    /// The caller must hold the runtime lock; the queue holds live JS values.
+    pub(crate) unsafe fn take_job_error<'a>(
+        &self,
+        id: u64,
+        ctx: &Ctx<'a>,
+    ) -> crate::Result<Value<'a>> {
+        (*self.job_errors.get()).get(id, ctx)
+    }
+
     pub fn get_class_id(&self) -> qjs::JSClassID {
         self.class_id
     }
@@ -340,6 +379,8 @@ impl<'js> RuntimeOpaque<'js> {
         self.time_zone_offset_handler.get_mut().take();
         self.can_compile_strings.get_mut().take();
         self.panic.take();
+        let stale = self.job_errors.get_mut().take_all();
+        drop(stale);
         #[cfg(feature = "futures")]
         self.spawner.take();
         self.userdata.clear();
