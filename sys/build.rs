@@ -414,7 +414,13 @@ where
         .blocklist_function("JS_DumpMemoryUsage")
         .blocklist_function("JS_GetFunctionRealm")
         .blocklist_function("JS_GetActiveFunctionRef")
-        .blocklist_function("JS_IsConstructorCall");
+        .blocklist_function("JS_IsConstructorCall")
+        .blocklist_function("JS_GetStackFrameLocation")
+        .blocklist_type("JSStackFrameLocation")
+        .blocklist_function("JS_SetTimeZoneOffsetHandler")
+        .blocklist_type("JSTimeZoneOffsetHandler")
+        .blocklist_function("JS_SetDateNowFunc")
+        .blocklist_type("JSDateNowFunc");
 
     if env::var("CARGO_CFG_TARGET_OS").unwrap() == "wasi" {
         builder = builder.clang_arg("-fvisibility=default");

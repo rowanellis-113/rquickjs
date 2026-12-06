@@ -10,18 +10,22 @@ use core::{
 };
 
 use crate::{
-    atom::PredefinedAtom, qjs, Array, Atom, Ctx, Error, FromAtom, FromJs, IntoAtom, IntoJs,
-    Object, Promise, Result, Value,
+    atom::PredefinedAtom, qjs, Array, Atom, Ctx, Error, FromAtom, FromJs, IntoAtom, IntoJs, Object,
+    Promise, Result, Value,
 };
 
 unsafe extern "C" {
     fn JS_GetModuleRequests(ctx: *mut qjs::JSContext, m: *mut qjs::JSModuleDef) -> qjs::JSValue;
+    #[cfg(feature = "loader")]
     fn JS_GetModuleRequestAttributes(
         ctx: *mut qjs::JSContext,
         m: *mut qjs::JSModuleDef,
         index: i32,
     ) -> qjs::JSValue;
-    fn JS_FindLoadedModule(ctx: *mut qjs::JSContext, name: *const qjs::c_char) -> *mut qjs::JSModuleDef;
+    fn JS_FindLoadedModule(
+        ctx: *mut qjs::JSContext,
+        name: *const qjs::c_char,
+    ) -> *mut qjs::JSModuleDef;
 }
 
 const JS_EVAL_FLAG_UNRESOLVED_MODULE: u32 = 1 << 8;
@@ -505,9 +509,7 @@ impl<'js> Module<'js, Declared> {
             // unresolved, so resolve them here where the loader runs.
             if qjs::JS_ResolveModule(self.ctx.as_ptr(), v) < 0 {
                 qjs::JS_FreeValue(self.ctx.as_ptr(), v);
-                if let Err(error) = self.ctx.handle_exception(qjs::JS_EXCEPTION) {
-                    return Err(error);
-                }
+                self.ctx.handle_exception(qjs::JS_EXCEPTION)?;
                 return Err(Error::Exception);
             }
             qjs::JS_EvalFunction(self.ctx.as_ptr(), v)

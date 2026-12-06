@@ -22,7 +22,6 @@ include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 include!(concat!("bindings/", bindings_env!("TARGET"), ".rs"));
 
 // https://tc39.es/ecma262/#sec-local-time-zone-adjustment
-#[cfg(not(feature = "bindgen"))]
 extern "C" {
     pub fn JS_SetTimeZoneOffsetHandler(
         rt: *mut JSRuntime,
@@ -32,7 +31,6 @@ extern "C" {
 }
 
 // https://tc39.es/ecma262/#sec-date.now
-#[cfg(not(feature = "bindgen"))]
 extern "C" {
     pub fn JS_SetDateNowFunc(
         rt: *mut JSRuntime,
