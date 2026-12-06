@@ -72,9 +72,13 @@ pub trait Resolver {
 
 /// Import attributes from statements like `import x from "y" with { type: "json" }`
 #[derive(Clone, Debug)]
-pub struct ImportAttributes<'js>(Object<'js>);
+pub struct ImportAttributes<'js>(pub(crate) Object<'js>);
 
 impl<'js> ImportAttributes<'js> {
+    pub(crate) fn new(object: Object<'js>) -> Self {
+        Self(object)
+    }
+
     /// Get an attribute value by key
     pub fn get(&self, key: &str) -> Result<Option<String>> {
         self.0.get(key)

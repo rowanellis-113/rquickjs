@@ -16,6 +16,11 @@ use crate::{
 
 unsafe extern "C" {
     fn JS_GetModuleRequests(ctx: *mut qjs::JSContext, m: *mut qjs::JSModuleDef) -> qjs::JSValue;
+    fn JS_GetModuleRequestAttributes(
+        ctx: *mut qjs::JSContext,
+        m: *mut qjs::JSModuleDef,
+        index: i32,
+    ) -> qjs::JSValue;
     fn JS_FindLoadedModule(ctx: *mut qjs::JSContext, name: *const qjs::c_char) -> *mut qjs::JSModuleDef;
 }
 
@@ -225,6 +230,40 @@ impl<'js, T> Module<'js, T> {
             requests.push(request?);
         }
         Ok(requests)
+    }
+
+    /// Returns the import attributes of the static module request at `index`, in source order.
+    ///
+    /// `None` means the request declared no attributes object.
+    #[cfg(feature = "loader")]
+    pub fn request_attributes(
+        &self,
+        index: usize,
+    ) -> Result<Option<crate::loader::ImportAttributes<'js>>> {
+        let index = i32::try_from(index).map_err(|_| Error::Unknown)?;
+        let value =
+            unsafe { JS_GetModuleRequestAttributes(self.ctx.as_ptr(), self.as_ptr(), index) };
+        let value = unsafe { Value::from_js_value(self.ctx.clone(), value) };
+        if value.is_undefined() {
+            return Ok(None);
+        }
+        let object = value.as_object().cloned().ok_or(Error::Unknown)?;
+        Ok(Some(crate::loader::ImportAttributes::new(object)))
+    }
+
+    /// Associate a JavaScript value with this module.
+    pub fn set_private_value<V: IntoJs<'js>>(&self, value: V) -> Result<()> {
+        let value = value.into_js(&self.ctx)?;
+        unsafe {
+            qjs::JS_SetModulePrivateValue(self.ctx.as_ptr(), self.as_ptr(), value.into_js_value());
+        }
+        Ok(())
+    }
+
+    /// Returns the value associated with this module, if any.
+    pub fn private_value(&self) -> Result<Value<'js>> {
+        let value = unsafe { qjs::JS_GetModulePrivateValue(self.ctx.as_ptr(), self.as_ptr()) };
+        unsafe { Ok(Value::from_js_value(self.ctx.clone(), value)) }
     }
 
     pub(crate) unsafe fn from_ptr(ctx: Ctx<'js>, ptr: NonNull<qjs::JSModuleDef>) -> Module<'js, T> {
