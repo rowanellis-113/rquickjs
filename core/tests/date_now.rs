@@ -20,11 +20,9 @@ fn date_is_unreplaced_by_the_handler() {
     rt.set_date_now_handler(Some(Box::new(|| 1_000)));
     let ctx = Context::full(&rt).unwrap();
     ctx.with(|ctx| {
-        assert_eq!(
-            ctx.eval::<bool, _>("Date.prototype.constructor === Date")
-                .unwrap(),
-            true
-        );
+        assert!(ctx
+            .eval::<bool, _>("Date.prototype.constructor === Date")
+            .unwrap());
         assert_eq!(
             ctx.eval::<String, _>("Date.now.name").unwrap(),
             "now".to_owned()

@@ -686,8 +686,10 @@ mod test {
             )
             .unwrap();
 
-            let mut options = crate::context::EvalOptions::default();
-            options.filename = Some(String::from("https://page.test/a.js"));
+            let options = crate::context::EvalOptions {
+                filename: Some(String::from("https://page.test/a.js")),
+                ..Default::default()
+            };
             let frames: Vec<String> = ctx
                 .eval_with_options(
                     "(function page() {\n  return [__readFrame(0), __readFrame(1), __readFrame(2)];\n})()",
@@ -975,7 +977,12 @@ mod test {
         let rt1 = Runtime::new().unwrap();
         let ctx1 = Context::full(&rt1).unwrap();
         let compiled = ctx1
-            .with(|ctx| ctx.compile_script("(function(x) { return x * 2 + 1; })", EvalOptions::default()))
+            .with(|ctx| {
+                ctx.compile_script(
+                    "(function(x) { return x * 2 + 1; })",
+                    EvalOptions::default(),
+                )
+            })
             .unwrap();
 
         let ctx2 = Context::full(&rt1).unwrap();

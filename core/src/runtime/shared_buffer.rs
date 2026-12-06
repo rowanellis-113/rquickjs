@@ -152,17 +152,8 @@ pub(crate) fn shared_class_id(ctx: *mut qjs::JSContext) -> u32 {
     }
     // SAFETY: `ptr` is a hook allocation of one byte; the call takes its
     // own reference and the value owns that reference until it is freed.
-    let value = unsafe {
-        qjs::JS_NewArrayBuffer(
-            ctx,
-            ptr as *mut u8,
-            1,
-            0,
-            None,
-            ptr::null_mut(),
-            true,
-        )
-    };
+    let value =
+        unsafe { qjs::JS_NewArrayBuffer(ctx, ptr as *mut u8, 1, 0, None, ptr::null_mut(), true) };
     if unsafe { qjs::JS_IsException(value) } {
         release(ptr as *mut u8);
         return u32::MAX;
@@ -217,7 +208,9 @@ mod test {
                 let sab: Value = ctx.eval("new SharedArrayBuffer(16)").expect("reader SAB");
                 let lease = SharedBufferLease::new(&ctx, &sab).expect("reader lease");
                 lease_tx.send(lease).expect("hand the lease to the writer");
-                ctx.globals().set("sab", sab).expect("publish the reader SAB");
+                ctx.globals()
+                    .set("sab", sab)
+                    .expect("publish the reader SAB");
                 ctx.eval::<(), _>(
                     "const view = new Uint8Array(sab); \
                      while (Atomics.load(view, 0) !== 1) {}",
@@ -234,7 +227,9 @@ mod test {
         let ctx = Context::full(&runtime).expect("writer context");
         ctx.with(|ctx| {
             let buffer = lease.to_array_buffer(&ctx).expect("wrap the buffer");
-            ctx.globals().set("sab", buffer).expect("publish the writer SAB");
+            ctx.globals()
+                .set("sab", buffer)
+                .expect("publish the writer SAB");
             ctx.eval::<(), _>("Atomics.store(new Uint8Array(sab), 0, 1)")
                 .expect("writer stores the byte");
         });

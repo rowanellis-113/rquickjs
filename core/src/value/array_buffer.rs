@@ -451,9 +451,7 @@ impl SharedBufferLease {
         // current-length answer, bounds what a receiver may wrap.
         // SAFETY: `ptr` came from a `SharedArrayBuffer`, and every runtime
         // installs the hooks before script runs, so the header exists.
-        let len = unsafe {
-            crate::runtime::shared_buffer::allocation_size(ptr as *mut c_void)
-        };
+        let len = unsafe { crate::runtime::shared_buffer::allocation_size(ptr as *mut c_void) };
         Some(Self { ptr, len })
     }
 
