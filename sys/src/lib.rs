@@ -39,6 +39,23 @@ extern "C" {
     );
 }
 
+// https://tc39.es/ecma262/#sec-HostLoadImportedModule
+pub const JS_EVAL_FLAG_UNRESOLVED_MODULE: u32 = 1 << 8;
+
+// https://tc39.es/ecma262/#modulerequest-record
+extern "C" {
+    pub fn JS_GetModuleRequests(ctx: *mut JSContext, m: *mut JSModuleDef) -> JSValue;
+    pub fn JS_GetModuleRequestAttributes(
+        ctx: *mut JSContext,
+        m: *mut JSModuleDef,
+        index: ::core::ffi::c_int,
+    ) -> JSValue;
+    pub fn JS_FindLoadedModule(
+        ctx: *mut JSContext,
+        name: *const ::core::ffi::c_char,
+    ) -> *mut JSModuleDef;
+}
+
 #[cfg(target_pointer_width = "64")]
 include!("inlines/ptr_64.rs");
 

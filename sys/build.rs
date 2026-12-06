@@ -420,7 +420,11 @@ where
         .blocklist_function("JS_SetTimeZoneOffsetHandler")
         .blocklist_type("JSTimeZoneOffsetHandler")
         .blocklist_function("JS_SetDateNowFunc")
-        .blocklist_type("JSDateNowFunc");
+        .blocklist_type("JSDateNowFunc")
+        .blocklist_item("JS_EVAL_FLAG_UNRESOLVED_MODULE")
+        .blocklist_function("JS_GetModuleRequests")
+        .blocklist_function("JS_GetModuleRequestAttributes")
+        .blocklist_function("JS_FindLoadedModule");
 
     if env::var("CARGO_CFG_TARGET_OS").unwrap() == "wasi" {
         builder = builder.clang_arg("-fvisibility=default");

@@ -14,22 +14,6 @@ use crate::{
     Promise, Result, Value,
 };
 
-unsafe extern "C" {
-    fn JS_GetModuleRequests(ctx: *mut qjs::JSContext, m: *mut qjs::JSModuleDef) -> qjs::JSValue;
-    #[cfg(feature = "loader")]
-    fn JS_GetModuleRequestAttributes(
-        ctx: *mut qjs::JSContext,
-        m: *mut qjs::JSModuleDef,
-        index: i32,
-    ) -> qjs::JSValue;
-    fn JS_FindLoadedModule(
-        ctx: *mut qjs::JSContext,
-        name: *const qjs::c_char,
-    ) -> *mut qjs::JSModuleDef;
-}
-
-const JS_EVAL_FLAG_UNRESOLVED_MODULE: u32 = 1 << 8;
-
 #[derive(Default)]
 pub enum WriteOptionsEndianness {
     /// Native endian.
@@ -227,7 +211,7 @@ impl<'js, T> Module<'js, T> {
     /// These are the specifiers of its static `import` and `export ... from`
     /// declarations exactly as written, before resolution.
     pub fn requests(&self) -> Result<Vec<alloc::string::String>> {
-        let arr = unsafe { JS_GetModuleRequests(self.ctx.as_ptr(), self.as_ptr()) };
+        let arr = unsafe { qjs::JS_GetModuleRequests(self.ctx.as_ptr(), self.as_ptr()) };
         let arr: Array = unsafe { Value::from_js_value(self.ctx.clone(), arr) }.get()?;
         let mut requests = Vec::with_capacity(arr.len());
         for request in arr.iter::<alloc::string::String>() {
@@ -246,7 +230,7 @@ impl<'js, T> Module<'js, T> {
     ) -> Result<Option<crate::loader::ImportAttributes<'js>>> {
         let index = i32::try_from(index).map_err(|_| Error::Unknown)?;
         let value =
-            unsafe { JS_GetModuleRequestAttributes(self.ctx.as_ptr(), self.as_ptr(), index) };
+            unsafe { qjs::JS_GetModuleRequestAttributes(self.ctx.as_ptr(), self.as_ptr(), index) };
         let value = unsafe { Value::from_js_value(self.ctx.clone(), value) };
         if value.is_undefined() {
             return Ok(None);
@@ -351,7 +335,7 @@ impl<'js> Module<'js, Declared> {
         N: Into<Vec<u8>>,
     {
         let name = CString::new(name)?;
-        let ptr = unsafe { JS_FindLoadedModule(ctx.as_ptr(), name.as_ptr()) };
+        let ptr = unsafe { qjs::JS_FindLoadedModule(ctx.as_ptr(), name.as_ptr()) };
         let Some(ptr) = NonNull::new(ptr) else {
             return if ctx.has_exception() {
                 let _ = ctx.catch();
@@ -373,7 +357,7 @@ impl<'js> Module<'js, Declared> {
         let flag = qjs::JS_EVAL_TYPE_MODULE
             | qjs::JS_EVAL_FLAG_STRICT
             | qjs::JS_EVAL_FLAG_COMPILE_ONLY
-            | JS_EVAL_FLAG_UNRESOLVED_MODULE;
+            | qjs::JS_EVAL_FLAG_UNRESOLVED_MODULE;
 
         let module_val = unsafe { ctx.eval_raw(source, name.as_c_str(), flag as i32)? };
         let module_val = unsafe { ctx.handle_exception(module_val)? };
