@@ -193,6 +193,7 @@ mod test {
     /// The transport the worker threads rely on: a lease taken from one
     /// runtime's `SharedArrayBuffer` wraps the same bytes in a second runtime
     /// on a second OS thread, and `Atomics` sees the write across runtimes.
+    #[cfg(not(target_os = "wasi"))]
     #[test]
     fn two_runtimes_share_one_shared_array_buffer() {
         let (lease_tx, lease_rx) = std::sync::mpsc::channel::<SharedBufferLease>();
