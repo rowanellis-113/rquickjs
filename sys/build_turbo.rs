@@ -7,37 +7,45 @@ use std::{
     process,
 };
 
-const QUICKJS_TURBO_DEFAULT_VERSION: &str = "v0.17.0-turbo.11";
+const QUICKJS_TURBO_DEFAULT_VERSION: &str = "v0.17.0-turbo.13";
 
 fn turbo_sdk_asset(target: &str, crt_static: bool) -> Option<(&'static str, &'static str)> {
     match target {
         "x86_64-unknown-linux-gnu" => Some((
             "linux-x86_64-sdk.tar.gz",
-            "0ecb1eada902f18c1c4dd72e95bb293eac5d5c5df8843a2cb4b6cbdfd5275a66",
+            "b59bfd78a77bdb736d8b92434bc53e02389d000522e329d9d12d9b6c799a5f7a",
         )),
         "aarch64-unknown-linux-gnu" => Some((
             "linux-aarch64-sdk.tar.gz",
-            "47867f7cf01ecfdfd7c2f052a78ba9170a1acd3e04d229e9229a46d7e23a2739",
+            "fdd9eba9d7b475a1d45cff88e27ee7c48d2be276b837f81d85e54520635ce266",
+        )),
+        "x86_64-unknown-linux-musl" => Some((
+            "linux-x86_64-musl-sdk.tar.gz",
+            "747bee279066f6ac273e9d1583581381bd8ddb0f3ca8bd24e554d25406f782bd",
+        )),
+        "aarch64-unknown-linux-musl" => Some((
+            "linux-aarch64-musl-sdk.tar.gz",
+            "b728d73efa01ede2c44a05b4e7fe6c03bcf455459070935513fec80cfcda54c0",
         )),
         "aarch64-apple-darwin" => Some((
             "macos-arm64-sdk.tar.gz",
-            "a0d9d1b30019490cebfd37cb807fd65f805fbfe6af2cf02186afdaa5ba82e7ab",
+            "c0dc260c5c073d92ad8d3cbd53a335729a56b84c417d4782a53b2aa5a80a0d77",
         )),
         "x86_64-apple-darwin" => Some((
             "macos-x86_64-sdk.tar.gz",
-            "b8e827453897f2f2df0b3e5a4fb9e145f18f38ba543309a67a819d185e304121",
+            "cb132e1ff11d79fea6bcc321855f08d5a9a4a12468c7842b883abc3993687261",
         )),
         "x86_64-pc-windows-msvc" if crt_static => Some((
             "windows-x86_64-msvc-mt-sdk.zip",
-            "2ce013dfccf1864bc27aa20b1f65ed1448c8c8918f40c90028344da3a292c4da",
+            "f454fda609e2b8ab637d3b9a559a287edb1d89d00f0957fb190704fc975fca7b",
         )),
         "x86_64-pc-windows-msvc" => Some((
             "windows-x86_64-msvc-md-sdk.zip",
-            "11f84fe1000bba2529790cebf756c43b67b535326aa445774294d691710b3ed4",
+            "b998a86a307d2a91d62acfa443f2ec5fc48fb123bb3b420892bd6bd1e7ac7faa",
         )),
         "x86_64-pc-windows-gnu" => Some((
             "windows-x86_64-mingw-sdk.zip",
-            "1d8702e6ebc3471e69f4294a5b5591ec9a791488191bd3f676133faddead28be",
+            "57af0b370108ca1e3612113a668d87ceaf2550b383ccb057e854e6806b05af80",
         )),
         _ => None,
     }
@@ -274,6 +282,7 @@ fn build_turbo_from_source(
         .arg("-DCMAKE_BUILD_TYPE=Release")
         .arg("-DQJS_BUILD_CLI=OFF")
         .arg("-DQJS_ENABLE_INSTALL=ON")
+        .arg("-DCMAKE_INSTALL_LIBDIR=lib")
         .arg(format!("-DCMAKE_INSTALL_PREFIX={}", install_dir.display()));
 
     if target_os != "windows" {
