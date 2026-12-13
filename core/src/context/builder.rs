@@ -71,12 +71,23 @@ pub mod intrinsic {
         TypedArrays JS_AddIntrinsicTypedArrays,
         /// Add Promise object support
         Promise JS_AddIntrinsicPromise,
-        /// Add BigInt support
-        BigInt JS_AddIntrinsicBigInt,
         /// Add Performance support
         Performance JS_AddPerformance,
         /// Add WeakRef support
         WeakRef JS_AddIntrinsicWeakRef,
+    }
+
+
+    /// Add BigInt support
+    pub struct BigInt;
+    impl crate::util::Sealed for BigInt {}
+    impl Intrinsic for BigInt {
+        unsafe fn add_intrinsic(ctx: NonNull<qjs::JSContext>) {
+            #[cfg(not(quickjs_turbo))]
+            qjs::JS_AddIntrinsicBigInt(ctx.as_ptr());
+            #[cfg(quickjs_turbo)]
+            let _ = ctx;
+        }
     }
 
     /// Add none intrinsics

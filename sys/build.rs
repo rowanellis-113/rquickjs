@@ -1,4 +1,5 @@
 #![allow(clippy::uninlined_format_args)]
+mod build_turbo;
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -91,9 +92,58 @@ fn get_wasi_sdk_path() -> PathBuf {
         .unwrap_or_else(download_wasi_sdk)
 }
 
+
+fn has_target_sdk_env() -> bool {
+    if let Ok(target) = env::var("TARGET") {
+        let u = target.replace('-', "_");
+        let uu = u.to_ascii_uppercase();
+        for key in [
+            format!("QUICKJS_TURBO_SDK_DIR_{target}"),
+            format!("QUICKJS_TURBO_SDK_DIR_{u}"),
+            format!("QUICKJS_TURBO_SDK_DIR_{uu}"),
+        ] {
+            if env::var_os(&key).is_some() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_turbo_enabled() -> bool {
+    if cfg!(feature = "turbo") {
+        return true;
+    }
+    if let Ok(v) = env::var("QUICKJS_TURBO") {
+        if matches!(v.as_str(), "1" | "true" | "TRUE" | "yes" | "YES") {
+            return true;
+        }
+    }
+    env::var_os("QUICKJS_TURBO_SDK_DIR").is_some()
+        || env::var_os("QUICKJS_TURBO_SOURCE_DIR").is_some()
+        || has_target_sdk_env()
+}
+
 fn main() {
     #[cfg(feature = "logging")]
     pretty_env_logger::init();
+
+    println!("cargo:rustc-check-cfg=cfg(quickjs_turbo)");
+    println!("cargo:rerun-if-env-changed=QUICKJS_TURBO");
+    println!("cargo:rerun-if-env-changed=QUICKJS_TURBO_SDK_DIR");
+    println!("cargo:rerun-if-env-changed=QUICKJS_TURBO_SOURCE_DIR");
+    if let Ok(target) = env::var("TARGET") {
+        let u = target.replace('-', "_");
+        println!("cargo:rerun-if-env-changed=QUICKJS_TURBO_SDK_DIR_{target}");
+        println!("cargo:rerun-if-env-changed=QUICKJS_TURBO_SDK_DIR_{u}");
+        println!("cargo:rerun-if-env-changed=QUICKJS_TURBO_SDK_DIR_{}", u.to_ascii_uppercase());
+    }
+    if is_turbo_enabled() {
+        let out_dir = env::var("OUT_DIR").expect("No OUT_DIR env var is set by cargo");
+        println!("cargo:rustc-cfg=quickjs_turbo");
+        build_turbo::build(Path::new("quickjs"), Path::new(&out_dir));
+        return;
+    }
 
     let features = [
         "bindgen",

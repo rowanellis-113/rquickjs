@@ -15,8 +15,11 @@ pub const SIZE_T_ERROR: &str =
 
 include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 
-#[cfg(not(feature = "bindgen"))]
+#[cfg(all(not(feature = "bindgen"), not(quickjs_turbo)))]
 include!(concat!("bindings/", bindings_env!("TARGET"), ".rs"));
+
+#[cfg(all(not(feature = "bindgen"), quickjs_turbo))]
+include!(concat!("bindings_turbo/", bindings_env!("TARGET"), ".rs"));
 
 #[cfg(target_pointer_width = "64")]
 include!("inlines/ptr_64.rs");

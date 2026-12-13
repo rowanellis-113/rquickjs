@@ -381,8 +381,13 @@ impl RawRuntime {
     /// If the provided closure returns `true` the interpreter will raise and uncatchable
     /// exception and return control flow to the caller.
     pub unsafe fn set_interrupt_handler(&mut self, handler: Option<InterruptHandler>) {
+        #[cfg(quickjs_turbo)]
+        type InterruptFirstArg = *mut qjs::JSContext;
+        #[cfg(not(quickjs_turbo))]
+        type InterruptFirstArg = *mut qjs::JSRuntime;
+
         unsafe extern "C" fn interrupt_handler_trampoline(
-            _rt: *mut qjs::JSRuntime,
+            _arg: InterruptFirstArg,
             opaque: *mut ::core::ffi::c_void,
         ) -> ::core::ffi::c_int {
             // This should be safe as the value is set below to a non-null pointer.

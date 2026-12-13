@@ -178,6 +178,7 @@ pub enum PredefinedAtom {
     /// "join"
     Join = qjs::JS_ATOM_join as u32,
     /// "concat"
+    #[cfg(not(quickjs_turbo))]
     Concat = qjs::JS_ATOM_concat as u32,
     /// "split"
     Split = qjs::JS_ATOM_split as u32,
@@ -520,6 +521,7 @@ impl PredefinedAtom {
             PredefinedAtom::DefineProperties => "defineProperties",
             PredefinedAtom::Apply => "apply",
             PredefinedAtom::Join => "join",
+            #[cfg(not(quickjs_turbo))]
             PredefinedAtom::Concat => "concat",
             PredefinedAtom::Split => "split",
             PredefinedAtom::Construct => "construct",
@@ -734,6 +736,7 @@ mod test {
             PredefinedAtom::DefineProperties,
             PredefinedAtom::Apply,
             PredefinedAtom::Join,
+            #[cfg(not(quickjs_turbo))]
             PredefinedAtom::Concat,
             PredefinedAtom::Split,
             PredefinedAtom::Construct,

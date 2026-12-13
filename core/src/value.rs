@@ -329,7 +329,15 @@ impl<'js> Value<'js> {
     /// Check if the value is a string
     #[inline]
     pub fn is_string(&self) -> bool {
-        qjs::JS_TAG_STRING == unsafe { qjs::JS_VALUE_GET_TAG(self.value) }
+        let tag = unsafe { qjs::JS_VALUE_GET_TAG(self.value) };
+        #[cfg(quickjs_turbo)]
+        {
+            tag == qjs::JS_TAG_STRING || tag == qjs::JS_TAG_STRING_ROPE
+        }
+        #[cfg(not(quickjs_turbo))]
+        {
+            qjs::JS_TAG_STRING == tag
+        }
     }
 
     /// Check if the value is a symbol
@@ -528,6 +536,7 @@ macro_rules! type_impls {
     (@cond $type:ident $self:expr) => { true };
 }
 
+#[cfg(not(quickjs_turbo))]
 type_impls! {
     Uninitialized: uninitialized => JS_TAG_UNINITIALIZED,
     Undefined: undefined => JS_TAG_UNDEFINED,
@@ -536,6 +545,27 @@ type_impls! {
     Int: int => JS_TAG_INT,
     Float: float => JS_TAG_FLOAT64,
     String: string => JS_TAG_STRING,
+    Symbol: symbol => JS_TAG_SYMBOL,
+    Array: array => JS_TAG_OBJECT,
+    Constructor: constructor => JS_TAG_OBJECT,
+    Function: function => JS_TAG_OBJECT,
+    Promise: promise => JS_TAG_OBJECT,
+    Exception: exception => JS_TAG_OBJECT,
+    Proxy: proxy => JS_TAG_OBJECT,
+    Object: object => JS_TAG_OBJECT,
+    Module: module => JS_TAG_MODULE,
+    BigInt: big_int => JS_TAG_BIG_INT | JS_TAG_SHORT_BIG_INT,
+}
+
+#[cfg(quickjs_turbo)]
+type_impls! {
+    Uninitialized: uninitialized => JS_TAG_UNINITIALIZED,
+    Undefined: undefined => JS_TAG_UNDEFINED,
+    Null: null => JS_TAG_NULL,
+    Bool: bool => JS_TAG_BOOL,
+    Int: int => JS_TAG_INT,
+    Float: float => JS_TAG_FLOAT64,
+    String: string => JS_TAG_STRING | JS_TAG_STRING_ROPE,
     Symbol: symbol => JS_TAG_SYMBOL,
     Array: array => JS_TAG_OBJECT,
     Constructor: constructor => JS_TAG_OBJECT,

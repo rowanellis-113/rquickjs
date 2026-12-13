@@ -10,12 +10,26 @@ pub unsafe fn JS_VALUE_GET_NORM_TAG(v: JSValue) -> i32 {
 
 #[inline]
 pub unsafe fn JS_VALUE_GET_INT(v: JSValue) -> i32 {
-    v.u.int32
+    #[cfg(quickjs_turbo)]
+    {
+        v.u.uint64 as i32
+    }
+    #[cfg(not(quickjs_turbo))]
+    {
+        v.u.int32
+    }
 }
 
 #[inline]
 pub unsafe fn JS_VALUE_GET_BOOL(v: JSValue) -> bool {
-    v.u.int32 != 0
+    #[cfg(quickjs_turbo)]
+    {
+        v.u.uint64 != 0
+    }
+    #[cfg(not(quickjs_turbo))]
+    {
+        v.u.int32 != 0
+    }
 }
 
 #[inline]
@@ -30,9 +44,21 @@ pub unsafe fn JS_VALUE_GET_PTR(v: JSValue) -> *mut c_void {
 
 #[inline]
 pub const fn JS_MKVAL(tag: i32, val: i32) -> JSValue {
-    JSValue {
-        u: JSValueUnion { int32: val },
-        tag: tag as _,
+    #[cfg(quickjs_turbo)]
+    {
+        JSValue {
+            u: JSValueUnion {
+                uint64: val as u32 as u64,
+            },
+            tag: tag as _,
+        }
+    }
+    #[cfg(not(quickjs_turbo))]
+    {
+        JSValue {
+            u: JSValueUnion { int32: val },
+            tag: tag as _,
+        }
     }
 }
 
