@@ -9,43 +9,75 @@ use std::{
 
 const QUICKJS_TURBO_DEFAULT_VERSION: &str = "v0.17.0-turbo.13";
 
-fn turbo_sdk_asset(target: &str, crt_static: bool) -> Option<(&'static str, &'static str)> {
+fn turbo_sdk_asset(
+    target: &str,
+    crt_static: bool,
+) -> Option<(&'static str, &'static str, Option<&'static str>)> {
     match target {
         "x86_64-unknown-linux-gnu" => Some((
             "linux-x86_64-sdk.tar.gz",
             "b59bfd78a77bdb736d8b92434bc53e02389d000522e329d9d12d9b6c799a5f7a",
+            None,
         )),
         "aarch64-unknown-linux-gnu" => Some((
             "linux-aarch64-sdk.tar.gz",
             "fdd9eba9d7b475a1d45cff88e27ee7c48d2be276b837f81d85e54520635ce266",
+            None,
         )),
         "x86_64-unknown-linux-musl" => Some((
             "linux-x86_64-musl-sdk.tar.gz",
             "747bee279066f6ac273e9d1583581381bd8ddb0f3ca8bd24e554d25406f782bd",
+            None,
         )),
         "aarch64-unknown-linux-musl" => Some((
             "linux-aarch64-musl-sdk.tar.gz",
             "b728d73efa01ede2c44a05b4e7fe6c03bcf455459070935513fec80cfcda54c0",
+            None,
+        )),
+        "aarch64-linux-android" => Some((
+            "android-ndk-sdk.tar.gz",
+            "510870b515dbdda8d7179c0317f371de92b6cfa0f7c741adf4e17c6ddace4cbb",
+            Some("arm64-v8a"),
+        )),
+        "armv7-linux-androideabi" => Some((
+            "android-ndk-sdk.tar.gz",
+            "510870b515dbdda8d7179c0317f371de92b6cfa0f7c741adf4e17c6ddace4cbb",
+            Some("armeabi-v7a"),
+        )),
+        "x86_64-linux-android" => Some((
+            "android-ndk-sdk.tar.gz",
+            "510870b515dbdda8d7179c0317f371de92b6cfa0f7c741adf4e17c6ddace4cbb",
+            Some("x86_64"),
+        )),
+        "i686-linux-android" => Some((
+            "android-ndk-sdk.tar.gz",
+            "510870b515dbdda8d7179c0317f371de92b6cfa0f7c741adf4e17c6ddace4cbb",
+            Some("x86"),
         )),
         "aarch64-apple-darwin" => Some((
             "macos-arm64-sdk.tar.gz",
             "c0dc260c5c073d92ad8d3cbd53a335729a56b84c417d4782a53b2aa5a80a0d77",
+            None,
         )),
         "x86_64-apple-darwin" => Some((
             "macos-x86_64-sdk.tar.gz",
             "cb132e1ff11d79fea6bcc321855f08d5a9a4a12468c7842b883abc3993687261",
+            None,
         )),
         "x86_64-pc-windows-msvc" if crt_static => Some((
             "windows-x86_64-msvc-mt-sdk.zip",
             "f454fda609e2b8ab637d3b9a559a287edb1d89d00f0957fb190704fc975fca7b",
+            None,
         )),
         "x86_64-pc-windows-msvc" => Some((
             "windows-x86_64-msvc-md-sdk.zip",
             "b998a86a307d2a91d62acfa443f2ec5fc48fb123bb3b420892bd6bd1e7ac7faa",
+            None,
         )),
         "x86_64-pc-windows-gnu" => Some((
             "windows-x86_64-mingw-sdk.zip",
             "57af0b370108ca1e3612113a668d87ceaf2550b383ccb057e854e6806b05af80",
+            None,
         )),
         _ => None,
     }
@@ -176,12 +208,13 @@ fn verify_archive_sha256(archive_path: &Path, expected: &str) {
 fn download_turbo_sdk(out_dir: &Path, target: &str, crt_static: bool) -> PathBuf {
     let version = env::var("QUICKJS_TURBO_VERSION")
         .unwrap_or_else(|_| QUICKJS_TURBO_DEFAULT_VERSION.to_string());
-    let (suffix, pinned_sha256) = turbo_sdk_asset(target, crt_static).unwrap_or_else(|| {
-        panic!(
-            "No prebuilt QuickJS-Turbo SDK for target `{target}`. \
-             Set QUICKJS_TURBO_SOURCE_DIR to build from source."
-        )
-    });
+    let (suffix, pinned_sha256, subdir) =
+        turbo_sdk_asset(target, crt_static).unwrap_or_else(|| {
+            panic!(
+                "No prebuilt QuickJS-Turbo SDK for target `{target}`. \
+                 Set QUICKJS_TURBO_SOURCE_DIR to build from source."
+            )
+        });
 
     let expected_sha256 = if let Ok(custom) = env::var("QUICKJS_TURBO_SHA256") {
         Some(custom)
@@ -195,13 +228,17 @@ fn download_turbo_sdk(out_dir: &Path, target: &str, crt_static: bool) -> PathBuf
         None
     };
 
-    let sdk_dir = out_dir.join(format!("quickjs-turbo-{version}-{target}"));
-    let lib_dir = sdk_dir.join("lib");
+    let sdk_root = out_dir.join(format!("quickjs-turbo-{version}-{target}"));
+    let sdk_target_dir = match subdir {
+        Some(sub) => sdk_root.join(sub),
+        None => sdk_root.clone(),
+    };
+    let lib_dir = sdk_target_dir.join("lib");
     if lib_dir.join("libqjs.a").exists() || lib_dir.join("qjs.lib").exists() {
-        return sdk_dir;
+        return sdk_target_dir;
     }
 
-    fs::create_dir_all(&sdk_dir).unwrap();
+    fs::create_dir_all(&sdk_root).unwrap();
     let archive_name = format!("quickjs-turbo-{version}-{suffix}");
     let archive_path = out_dir.join(&archive_name);
 
@@ -247,7 +284,7 @@ fn download_turbo_sdk(out_dir: &Path, target: &str, crt_static: bool) -> PathBuf
             archive_path.to_string_lossy().as_ref(),
             "--strip-components=1",
             "-C",
-            sdk_dir.to_string_lossy().as_ref(),
+            sdk_root.to_string_lossy().as_ref(),
         ])
         .status()
         .expect("failed to invoke tar to extract QuickJS-Turbo SDK");
@@ -256,7 +293,7 @@ fn download_turbo_sdk(out_dir: &Path, target: &str, crt_static: bool) -> PathBuf
         "failed to extract QuickJS-Turbo SDK archive {}",
         archive_path.display()
     );
-    sdk_dir
+    sdk_target_dir
 }
 
 fn build_turbo_from_source(
@@ -358,7 +395,15 @@ pub fn build(src_dir: &Path, out_dir: &Path) {
         .unwrap_or(false);
 
     let (sdk_dir, is_external_sdk) = if let Ok(dir) = env::var("QUICKJS_TURBO_SDK_DIR") {
-        (PathBuf::from(dir), true)
+        let mut p = PathBuf::from(dir);
+        if !p.join("lib").exists() {
+            if let Some((_, _, Some(sub))) = turbo_sdk_asset(&target, crt_static) {
+                if p.join(sub).join("lib").exists() {
+                    p = p.join(sub);
+                }
+            }
+        }
+        (p, true)
     } else if let Ok(dir) = env::var("QUICKJS_TURBO_SOURCE_DIR") {
         (
             build_turbo_from_source(Path::new(&dir), out_dir, &target_os, crt_static),
@@ -422,5 +467,6 @@ pub fn build(src_dir: &Path, out_dir: &Path) {
         println!("cargo:rustc-link-lib=dl");
     } else if target_os == "android" {
         println!("cargo:rustc-link-lib=m");
+        println!("cargo:rustc-link-lib=dl");
     }
 }
