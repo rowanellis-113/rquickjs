@@ -113,6 +113,9 @@ dump-read-object = ["rquickjs-sys/dump-read-object"]
 # Disable QuickJS for faster performance
 disable-assertions = ["rquickjs-sys/disable-assertions"]
 
+# Optional QuickJS-Turbo backend
+turbo = ["rquickjs-sys/turbo"]
+
 # Enable compilation tests
 compile-tests = []
 

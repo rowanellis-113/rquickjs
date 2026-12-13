@@ -56,8 +56,11 @@ pub const JIT_BINDGEN_BINDINGS: Option<&str> =
 #[cfg(all(feature = "jit-test-support", not(feature = "bindgen")))]
 pub const JIT_BINDGEN_BINDINGS: Option<&str> = None;
 
-#[cfg(not(feature = "bindgen"))]
+#[cfg(all(not(feature = "bindgen"), not(quickjs_turbo)))]
 include!(concat!("bindings/", bindings_env!("TARGET"), ".rs"));
+
+#[cfg(all(not(feature = "bindgen"), quickjs_turbo))]
+include!(concat!("bindings_turbo/", bindings_env!("TARGET"), ".rs"));
 
 #[cfg(target_pointer_width = "64")]
 include!("inlines/ptr_64.rs");

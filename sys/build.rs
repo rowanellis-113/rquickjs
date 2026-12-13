@@ -15,6 +15,7 @@ use std::{
     process,
 };
 
+mod build_turbo;
 #[path = "build_support/patch.rs"]
 mod quickjs_patch;
 
@@ -389,9 +390,33 @@ fn get_wasi_sdk_path() -> PathBuf {
         .unwrap_or_else(download_wasi_sdk)
 }
 
+fn is_turbo_enabled() -> bool {
+    if cfg!(feature = "turbo") {
+        return true;
+    }
+    if let Ok(v) = env::var("QUICKJS_TURBO") {
+        if matches!(v.as_str(), "1" | "true" | "TRUE" | "yes" | "YES") {
+            return true;
+        }
+    }
+    env::var_os("QUICKJS_TURBO_SDK_DIR").is_some()
+        || env::var_os("QUICKJS_TURBO_SOURCE_DIR").is_some()
+}
+
 fn main() {
     #[cfg(feature = "logging")]
     pretty_env_logger::init();
+
+    println!("cargo:rustc-check-cfg=cfg(quickjs_turbo)");
+    println!("cargo:rerun-if-env-changed=QUICKJS_TURBO");
+    println!("cargo:rerun-if-env-changed=QUICKJS_TURBO_SDK_DIR");
+    println!("cargo:rerun-if-env-changed=QUICKJS_TURBO_SOURCE_DIR");
+    if is_turbo_enabled() {
+        let out_dir = env::var("OUT_DIR").expect("No OUT_DIR env var is set by cargo");
+        println!("cargo:rustc-cfg=quickjs_turbo");
+        build_turbo::build(Path::new("quickjs"), Path::new(&out_dir));
+        return;
+    }
 
     let features = [
         "bindgen",
